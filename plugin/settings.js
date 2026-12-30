@@ -13,8 +13,23 @@ const DEFAULT_STATUS_PATHS = [
   { path: HOUSE_SOC_PATH, label: 'SoC' },
 ];
 
+// Seconds after the plugin starts during which the intermediate connection
+// states of the boat node are not published, so its normal start-up does not
+// raise a connection warning
+const DEFAULT_STARTUP_GRACE_PERIOD = 30;
+
 function communications(settings) {
   return (settings && settings.communications) || {};
+}
+
+// Start-up grace period in seconds, or 0 to publish every connection state
+// right away
+function startupGracePeriod(settings) {
+  const grace = settings && settings.device && settings.device.startup_grace_period;
+  if (Number.isFinite(grace) && grace >= 0) {
+    return grace;
+  }
+  return DEFAULT_STARTUP_GRACE_PERIOD;
 }
 
 // Seconds between environment metric broadcasts, or 0 to send none. Defaults
@@ -104,6 +119,7 @@ module.exports = {
   statusPaths,
   broadcastChannel,
   requireSignedCommands,
+  startupGracePeriod,
   DEFAULT_STATUS_PATHS,
   HOUSE_SOC_PATH,
 };

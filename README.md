@@ -31,6 +31,7 @@ In production use on several boats.
 
 * Connect to a Meshtastic node via HTTP or TCP
   * Keep a persistent database of all seen Meshtastic nodes
+  * The connection state is reported as `communication.meshtastic.deviceState`, warning when the boat node is not connected. Intermediate states during a configurable start-up grace period (30 seconds by default) are held back, so restarting Signal K raises no warning
   * Note: Serial transport support was removed in 1.3.0 to comply with [postinstall deprecation](https://demo.signalk.org/documentation/Developing/Plugins/Publishing_to_The_AppStore.html#important-avoid-install-time-scripts)
 * Update Meshtastic node position from Signal K GNSS position
 * Send Signal K alerts as Meshtastic text messages to crew
