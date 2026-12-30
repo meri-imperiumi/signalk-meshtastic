@@ -1271,6 +1271,34 @@ module.exports = (app) => {
               title: 'Allow crew members to change digital switch status by Meshtastic message ("turn decklight on")',
               default: false,
             },
+            switch_paths: {
+              type: 'array',
+              title: 'Signal K paths digital switches are looked up under',
+              description: 'A switch named in a command ("turn decklight on") is switched through <path>.<name>.state under the first of these paths the server has it under, for example electrical.frothfet.channel for frothfet channels',
+              default: ['electrical.switches'],
+              items: {
+                type: 'string',
+              },
+            },
+            switch_aliases: {
+              type: 'array',
+              title: 'Switch names',
+              description: 'Names for switches that need a short name of their own or are not under the paths above. The path is the full path of the switch state, for example electrical.frothfet.channel.anchor-light.state',
+              items: {
+                type: 'object',
+                required: ['name', 'path'],
+                properties: {
+                  name: {
+                    type: 'string',
+                    title: 'Name used in commands',
+                  },
+                  path: {
+                    type: 'string',
+                    title: 'Signal K path of the switch state',
+                  },
+                },
+              },
+            },
             populate_vessels: {
               type: 'boolean',
               title: 'Populate Signal K vessels for Meshtastic devices sharing location (for display in Freeboard etc)',

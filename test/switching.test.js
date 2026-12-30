@@ -14,9 +14,10 @@ function fakeDevice() {
   return { device, sentTexts };
 }
 
-function fakeApp() {
+function fakeApp(tree) {
   const puts = [];
   const app = {
+    getSelfPath: tree ? (path) => tree[path] : undefined,
     putSelfPath: (path, value, cb) => {
       puts.push({ path, value });
       cb({ state: 'COMPLETED', statusCode: 200 });
@@ -25,12 +26,14 @@ function fakeApp() {
   return { app, puts };
 }
 
-function handle(data, from = 1337) {
+function handle(data, options = {}) {
   const { device, sentTexts } = fakeDevice();
-  const { app, puts } = fakeApp();
+  const { app, puts } = fakeApp(options.tree);
+  const from = options.from || 1337;
   const settings = {
     communications: {
       digital_switching: true,
+      ...options.communications,
     },
   };
   const msg = { data, from };
@@ -83,5 +86,71 @@ describe('switching command', () => {
     assert.equal(sentTexts.length, 1);
     assert.equal(sentTexts[0].msg, 'OK, gx.gxInternalRelay2 is off');
     assert.equal(sentTexts[0].node, 1337);
+  });
+
+  it('accepts switch names with hyphens and underscores', () => {
+    const settings = {
+      communications: {
+        digital_switching: true,
+      },
+    };
+    assert.equal(switchingCommand.accept({ data: 'Turn anchor-light on' }, settings), true);
+    assert.equal(switchingCommand.accept({ data: 'Turn deck_light off' }, settings), true);
+  });
+
+  it('switches a frothfet channel found under a configured path', async () => {
+    const { sentTexts, puts, result } = handle('Turn anchor-light on', {
+      communications: {
+        switch_paths: ['electrical.switches', 'electrical.frothfet.channel'],
+      },
+      tree: {
+        'electrical.frothfet.channel.anchor-light.state': { value: false },
+      },
+    });
+    await result;
+    assert.equal(puts.length, 1);
+    assert.equal(puts[0].path, 'electrical.frothfet.channel.anchor-light.state');
+    assert.equal(puts[0].value, true);
+    assert.equal(sentTexts[0].msg, 'OK, anchor-light is on');
+  });
+
+  it('takes the first configured path that has the switch', async () => {
+    const { puts, result } = handle('Turn deck off', {
+      communications: {
+        switch_paths: ['electrical.frothfet.channel', 'electrical.switches'],
+      },
+      tree: {
+        'electrical.switches.deck.state': { value: true },
+      },
+    });
+    await result;
+    assert.equal(puts[0].path, 'electrical.switches.deck.state');
+  });
+
+  it('addresses unknown switches under the first configured path', async () => {
+    const { puts, result } = handle('Turn mystery on', {
+      communications: {
+        switch_paths: ['electrical.frothfet.channel', 'electrical.switches'],
+      },
+      tree: {},
+    });
+    await result;
+    assert.equal(puts[0].path, 'electrical.frothfet.channel.mystery.state');
+  });
+
+  it('switches a named switch through its configured path', async () => {
+    const { sentTexts, puts, result } = handle('Turn Anchor on', {
+      communications: {
+        switch_aliases: [
+          { name: 'anchor', path: 'electrical.frothfet.channel.anchor-light.state' },
+        ],
+      },
+      tree: {
+        'electrical.switches.Anchor.state': { value: false },
+      },
+    });
+    await result;
+    assert.equal(puts[0].path, 'electrical.frothfet.channel.anchor-light.state');
+    assert.equal(sentTexts[0].msg, 'OK, Anchor is on');
   });
 });

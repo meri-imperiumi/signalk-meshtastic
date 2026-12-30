@@ -1,5 +1,9 @@
 # Changelog
 ## [Unreleased]
+### Added
+- Digital switching is no longer limited to `electrical.switches`: new setting "Signal K paths digital switches are looked up under" (default `electrical.switches`), so switches other plugins publish elsewhere, like frothfet channels under `electrical.frothfet.channel`, can be switched by name. A switch is switched under the first path the server has it under
+- New setting "Switch names" mapping a name used in commands to the full Signal K path of a switch state, for short names or switches outside the configured paths
+- Switch names in commands may contain hyphens and underscores ("Turn anchor-light on")
 
 ## [1.8.1] - 2026-10-14
 ### Added
