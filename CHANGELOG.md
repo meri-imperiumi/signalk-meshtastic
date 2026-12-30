@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+### Added
+- New setting "Start-up grace period" (default 30 seconds): after the plugin starts, `communication.meshtastic.deviceState` and `deviceStateNum` are only published once the boat node is configured or the grace period is over, so the normal start-up of the connection no longer raises a "Not connected to Meshtastic device" warning. When the plugin restarts itself after losing the boat node the grace period is not renewed, so a boat node that stays unreachable still raises the warning. Set to 0 to publish every state right away
 
 ## [1.8.1] - 2026-10-14
 ### Added

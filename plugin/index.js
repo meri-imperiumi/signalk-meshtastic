@@ -14,7 +14,9 @@ const {
   DEFAULT_STATUS_PATHS,
   broadcastChannel,
   requireSignedCommands,
+  startupGracePeriod,
 } = require('./settings');
+const { deviceStateName, publishDeviceState } = require('./connection');
 
 if (!global.crypto) {
   // Older Node.js versions (like the one bundled in Venus OS
@@ -229,6 +231,14 @@ module.exports = (app) => {
   // Pending retry timers that must not outlive a stop()
   let startupRetry;
   let connectRetry;
+  // Until when (milliseconds) intermediate connection states are held back,
+  // and the timer publishing the real state once that time has passed
+  let startupGraceUntil;
+  let startupGraceTimer;
+  // Set when the plugin restarts itself after losing the boat node. Such a
+  // restart keeps the grace period it already had instead of starting a new
+  // one, so a boat node that stays unreachable still raises the warning
+  let restartingAfterFailure = false;
   // Bumped on every start() and stop() so that startups from
   // a previous lifecycle can detect they've been superseded
   let startupGeneration = 0;
@@ -307,6 +317,18 @@ module.exports = (app) => {
 
     const nodeDbFile = join(app.getDataDirPath(), 'node-db.json');
 
+    if (!restartingAfterFailure) {
+      startupGraceUntil = Date.now() + startupGracePeriod(settings) * 1000;
+    }
+    restartingAfterFailure = false;
+    // The plugin restarting itself because the boat node went away
+    const restartAfterFailure = () => {
+      if (restart) {
+        restartingAfterFailure = true;
+        restart(settings);
+      }
+    };
+
     // Verification verdicts by packet id, for the command dispatch to check.
     // Bounded: the oldest half is dropped whenever it grows past the cap, so
     // a long-running server cannot accumulate entries without bound
@@ -377,9 +399,7 @@ module.exports = (app) => {
         watchdogTriggered += 1;
         app.debug(`Watchdog ${watchdogTriggered} triggered, no packets seen in ${minutes}min`);
         app.error(`Watchdog ${watchdogTriggered} triggered, no packets seen in ${minutes}min`);
-        if (restart) {
-          restart(settings);
-        }
+        restartAfterFailure();
       }, 60000 * minutes);
     }
 
@@ -411,40 +431,7 @@ module.exports = (app) => {
           }
           return false;
         });
-      let deviceState = 'unknown status';
-      switch (device.deviceStatus) {
-        case 1: {
-          deviceState = 'restarting';
-          break;
-        }
-        case 2: {
-          deviceState = 'disconnected';
-          break;
-        }
-        case 3: {
-          deviceState = 'connecting';
-          break;
-        }
-        case 4: {
-          deviceState = 'reconnecting';
-          break;
-        }
-        case 5: {
-          deviceState = 'connected';
-          break;
-        }
-        case 6: {
-          deviceState = 'configuring';
-          break;
-        }
-        case 7: {
-          deviceState = 'configured';
-          break;
-        }
-        default: {
-          break;
-        }
-      }
+      const deviceState = deviceStateName(device.deviceStatus);
       app.setPluginStatus(`${deviceState.charAt(0).toUpperCase() + deviceState.slice(1)} node at ${settings.device.address} can see ${nodesOnline.length} Meshtastic nodes`);
       let selfId = 'XX';
       Object.keys(nodes).forEach((nodeId) => {
@@ -452,6 +439,25 @@ module.exports = (app) => {
           selfId = nodeId;
         }
       });
+
+      const values = [
+        {
+          path: 'communication.meshtastic.nodesVisible',
+          value: nodesOnline.length,
+        },
+      ];
+      if (publishDeviceState(device.deviceStatus, Date.now(), startupGraceUntil)) {
+        values.push(
+          {
+            path: 'communication.meshtastic.deviceState',
+            value: deviceState,
+          },
+          {
+            path: 'communication.meshtastic.deviceStateNum',
+            value: device.deviceStatus,
+          },
+        );
+      }
 
       app.handleMessage('signalk-meshtastic', {
         context: 'vessels.self',
@@ -462,20 +468,7 @@ module.exports = (app) => {
               src: String(selfId),
             },
             timestamp: new Date().toISOString(),
-            values: [
-              {
-                path: 'communication.meshtastic.nodesVisible',
-                value: nodesOnline.length,
-              },
-              {
-                path: 'communication.meshtastic.deviceState',
-                value: deviceState,
-              },
-              {
-                path: 'communication.meshtastic.deviceStateNum',
-                value: device.deviceStatus,
-              },
-            ],
+            values,
           },
         ],
       });
@@ -579,6 +572,19 @@ module.exports = (app) => {
       });
     }
 
+    // Publish the connection state held back during the grace period once it
+    // is over, so a boat node that never gets configured raises the warning
+    // without waiting for its next status change
+    if (startupGraceTimer) {
+      clearTimeout(startupGraceTimer);
+    }
+    startupGraceTimer = setTimeout(() => {
+      startupGraceTimer = undefined;
+      if (isCurrentStartup() && device) {
+        setConnectionStatus();
+      }
+    }, Math.max(startupGraceUntil - Date.now(), 0));
+
     if (app.setPluginStatus) {
       app.setPluginStatus('Loading Meshtastic node database');
     }
@@ -620,9 +626,7 @@ module.exports = (app) => {
             if (state === 2) {
               // Disconnected
               app.debug('Received disconnect event, restarting');
-              if (restart) {
-                restart(settings);
-              }
+              restartAfterFailure();
             }
           }),
           device.events.onMyNodeInfo.subscribe((myNodeInfo) => {
@@ -1047,9 +1051,7 @@ module.exports = (app) => {
         app.error(`Unable to connect to node ${settings.device.address}: ${e.code} ${e.message}. Retrying`);
         connectRetry = setTimeout(() => {
           app.debug('Triggered restart due to failed initial connect/configure');
-          if (restart) {
-            restart(settings);
-          }
+          restartAfterFailure();
         }, 30000);
       });
   };
@@ -1076,6 +1078,10 @@ module.exports = (app) => {
     if (connectRetry) {
       clearTimeout(connectRetry);
       connectRetry = undefined;
+    }
+    if (startupGraceTimer) {
+      clearTimeout(startupGraceTimer);
+      startupGraceTimer = undefined;
     }
     unsubscribes.signalk.forEach((f) => f());
     unsubscribes.signalk = [];
@@ -1147,6 +1153,13 @@ module.exports = (app) => {
               type: 'integer',
               default: 60000,
               title: 'Heartbeat inverval (milliseconds)',
+            },
+            startup_grace_period: {
+              type: 'integer',
+              default: 30,
+              minimum: 0,
+              title: 'Start-up grace period (seconds)',
+              description: 'After the plugin starts, the connection to the boat node is only reported once it is configured or this time has passed, so its normal start-up raises no "Not connected" warning. Set to 0 to report every connection state right away',
             },
           },
         },
