@@ -189,6 +189,9 @@ describe('switch paths', () => {
     assert.deepEqual(switchPaths({
       communications: { switch_paths: [] },
     }), ['electrical.switches']);
+    assert.deepEqual(switchPaths({
+      communications: { switch_paths: ['.', '...'] },
+    }), ['electrical.switches']);
   });
 });
 
@@ -204,6 +207,7 @@ describe('switch aliases', () => {
           { name: ' anchor ', path: ' electrical.frothfet.channel.anchor-light.state ' },
           { name: 'nopath' },
           { path: 'electrical.switches.x.state' },
+          { name: 'anchor light', path: 'electrical.switches.x.state' },
           null,
         ],
       },

@@ -1291,6 +1291,8 @@ module.exports = (app) => {
                   name: {
                     type: 'string',
                     title: 'Name used in commands',
+                    description: 'Letters, digits, hyphens and underscores, with dots for nested switches',
+                    pattern: '^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$',
                   },
                   path: {
                     type: 'string',

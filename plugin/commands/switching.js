@@ -1,9 +1,9 @@
-const { switchPaths, switchAliases } = require('../settings');
+const { switchPaths, switchAliases, SWITCH_NAME } = require('../settings');
 
 // Switch names may contain dots to address nested switches, like Cerbo GX
 // relays ("turn gx.gxInternalRelay1 on"), and hyphens or underscores, which
 // other plugins use in their channel keys ("turn anchor-light on")
-const SWITCHING = /turn ([a-z0-9_-]+(?:\.[a-z0-9_-]+)*) (on|off)/i;
+const SWITCHING = new RegExp(`turn (${SWITCH_NAME.source.slice(1, -1)}) (on|off)`, 'i');
 
 // Signal K path of the state of the switch with the given name: a configured
 // alias first, then the first configured prefix the server has the switch

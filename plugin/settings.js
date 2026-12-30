@@ -78,6 +78,9 @@ function requireSignedCommands(settings) {
 // plugins publish their switches elsewhere, like frothfet under
 // electrical.frothfet.channel
 const DEFAULT_SWITCH_PATHS = ['electrical.switches'];
+// Switch names the switching command can address: letters, digits, hyphens
+// and underscores, with dots separating nested switches
+const SWITCH_NAME = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i;
 
 // Path prefixes switching commands look switches up under. Blank entries are
 // skipped, and an empty or missing list falls back to the default so that
@@ -88,8 +91,9 @@ function switchPaths(settings) {
     return DEFAULT_SWITCH_PATHS;
   }
   const prefixes = configured
-    .filter((prefix) => typeof prefix === 'string' && prefix.trim())
-    .map((prefix) => prefix.trim().replace(/\.+$/, ''));
+    .filter((prefix) => typeof prefix === 'string')
+    .map((prefix) => prefix.trim().replace(/\.+$/, ''))
+    .filter((prefix) => prefix);
   return prefixes.length ? prefixes : DEFAULT_SWITCH_PATHS;
 }
 
@@ -103,7 +107,7 @@ function switchAliases(settings) {
   }
   return configured
     .filter((entry) => entry
-      && typeof entry.name === 'string' && entry.name.trim()
+      && typeof entry.name === 'string' && SWITCH_NAME.test(entry.name.trim())
       && typeof entry.path === 'string' && entry.path.trim())
     .map((entry) => ({
       name: entry.name.trim(),
@@ -147,5 +151,6 @@ module.exports = {
   switchAliases,
   DEFAULT_STATUS_PATHS,
   DEFAULT_SWITCH_PATHS,
+  SWITCH_NAME,
   HOUSE_SOC_PATH,
 };
