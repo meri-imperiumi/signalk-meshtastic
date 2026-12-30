@@ -72,6 +72,49 @@ function requireSignedCommands(settings) {
   return Boolean(communications(settings).require_signed_commands);
 }
 
+// Signal K paths digital switches live under. A switch named in a command is
+// looked up as <prefix>.<name>.state under each of them in turn. Shelly and
+// Cerbo GX relays use the Signal K default of electrical.switches; other
+// plugins publish their switches elsewhere, like frothfet under
+// electrical.frothfet.channel
+const DEFAULT_SWITCH_PATHS = ['electrical.switches'];
+// Switch names the switching command can address: letters, digits, hyphens
+// and underscores, with dots separating nested switches
+const SWITCH_NAME = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i;
+
+// Path prefixes switching commands look switches up under. Blank entries are
+// skipped, and an empty or missing list falls back to the default so that
+// switching never ends up with nowhere to look
+function switchPaths(settings) {
+  const configured = communications(settings).switch_paths;
+  if (!Array.isArray(configured)) {
+    return DEFAULT_SWITCH_PATHS;
+  }
+  const prefixes = configured
+    .filter((prefix) => typeof prefix === 'string')
+    .map((prefix) => prefix.trim().replace(/\.+$/, ''))
+    .filter((prefix) => prefix);
+  return prefixes.length ? prefixes : DEFAULT_SWITCH_PATHS;
+}
+
+// Switch names mapped to the full Signal K path of the switch state, for
+// switches that need a short name of their own or live outside the
+// configured prefixes. Names are matched case-insensitively
+function switchAliases(settings) {
+  const configured = communications(settings).switch_aliases;
+  if (!Array.isArray(configured)) {
+    return [];
+  }
+  return configured
+    .filter((entry) => entry
+      && typeof entry.name === 'string' && SWITCH_NAME.test(entry.name.trim())
+      && typeof entry.path === 'string' && entry.path.trim())
+    .map((entry) => ({
+      name: entry.name.trim(),
+      path: entry.path.trim(),
+    }));
+}
+
 function sendAlerts(settings) {
   return Boolean(communications(settings).send_alerts);
 }
@@ -104,6 +147,10 @@ module.exports = {
   statusPaths,
   broadcastChannel,
   requireSignedCommands,
+  switchPaths,
+  switchAliases,
   DEFAULT_STATUS_PATHS,
+  DEFAULT_SWITCH_PATHS,
+  SWITCH_NAME,
   HOUSE_SOC_PATH,
 };

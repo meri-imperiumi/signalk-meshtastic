@@ -8,6 +8,8 @@ const {
   sendAlerts,
   statusPaths,
   broadcastChannel,
+  switchPaths,
+  switchAliases,
 } = require('../plugin/settings');
 
 describe('environment metrics interval', () => {
@@ -165,5 +167,50 @@ describe('status paths', () => {
     }), [
       { path: 'networking.wan.state', label: 'networking.wan.state' },
     ]);
+  });
+});
+
+describe('switch paths', () => {
+  it('defaults to electrical.switches', () => {
+    assert.deepEqual(switchPaths({}), ['electrical.switches']);
+    assert.deepEqual(switchPaths(undefined), ['electrical.switches']);
+  });
+
+  it('uses the configured paths, trimmed and without trailing dots', () => {
+    assert.deepEqual(switchPaths({
+      communications: { switch_paths: [' electrical.switches ', 'electrical.frothfet.channel.'] },
+    }), ['electrical.switches', 'electrical.frothfet.channel']);
+  });
+
+  it('falls back to the default when no usable path is configured', () => {
+    assert.deepEqual(switchPaths({
+      communications: { switch_paths: ['', '  ', 42] },
+    }), ['electrical.switches']);
+    assert.deepEqual(switchPaths({
+      communications: { switch_paths: [] },
+    }), ['electrical.switches']);
+    assert.deepEqual(switchPaths({
+      communications: { switch_paths: ['.', '...'] },
+    }), ['electrical.switches']);
+  });
+});
+
+describe('switch aliases', () => {
+  it('defaults to none', () => {
+    assert.deepEqual(switchAliases({}), []);
+  });
+
+  it('keeps complete entries only, trimmed', () => {
+    assert.deepEqual(switchAliases({
+      communications: {
+        switch_aliases: [
+          { name: ' anchor ', path: ' electrical.frothfet.channel.anchor-light.state ' },
+          { name: 'nopath' },
+          { path: 'electrical.switches.x.state' },
+          { name: 'anchor light', path: 'electrical.switches.x.state' },
+          null,
+        ],
+      },
+    }), [{ name: 'anchor', path: 'electrical.frothfet.channel.anchor-light.state' }]);
   });
 });
