@@ -410,8 +410,8 @@ module.exports = (app) => {
         });
     }
 
-    function setConnectionStatus() {
-      setWatchdog();
+    // Publish the connection state to Signal K, without touching the watchdog
+    function publishConnectionStatus() {
       const now = new Date();
       const nodesOnline = Object.keys(nodes)
         .filter((nodeId) => {
@@ -472,6 +472,12 @@ module.exports = (app) => {
           },
         ],
       });
+    }
+
+    // Device activity: reset the watchdog and publish the connection state
+    function setConnectionStatus() {
+      setWatchdog();
+      publishConnectionStatus();
     }
 
     function sendMeta() {
@@ -581,7 +587,8 @@ module.exports = (app) => {
     startupGraceTimer = setTimeout(() => {
       startupGraceTimer = undefined;
       if (isCurrentStartup() && device) {
-        setConnectionStatus();
+        // Not device activity, so the watchdog deadline stays as it is
+        publishConnectionStatus();
       }
     }, Math.max(startupGraceUntil - Date.now(), 0));
 
